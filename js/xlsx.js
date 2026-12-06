@@ -214,38 +214,42 @@
    *          pagiK:[7], pagiP:[7], middle:[7], siangK:[7], siangP:[7], off:[7] }  (nama huruf besar, '' bila kosong)
    * Baris: header | PAGI (kasir, piket, kosong) | MIDDLE | SIANG (kasir, piket, kosong, kosong) | OFF (2 baris) | keterangan | JAM KERJA
    */
-  function buildWeekWorkbook(model) {
+  function buildWeekWorkbook(model, opts) {
+    const FS = Math.max(8, Math.min(40, Math.round((opts && opts.fontSize) || 18)));
+    const k = FS / 18;                         // skala lebar kolom & tinggi baris terhadap ukuran 18
+    const W = (n) => Math.max(6, Math.round(n * k * 10) / 10);
+    const H = (n) => Math.max(18, Math.round(n * k));
     const wb = createWorkbook();
     const C = COLORS;
     const base = { border: C.line, h: 'center', v: 'center' };
-    const sHead = wb.style(Object.assign({}, base, { bold: true, size: 18, fill: C.yellow, wrap: true }));
-    const sLabel = wb.style(Object.assign({}, base, { bold: true, size: 18, fill: C.green }));
-    const sKasir = wb.style(Object.assign({}, base, { bold: true, size: 18, fill: C.white }));
-    const sPiket = wb.style(Object.assign({}, base, { bold: true, size: 18, fill: C.blue }));
-    const sGreen = wb.style(Object.assign({}, base, { bold: true, size: 18, fill: C.green }));
-    const sMid = wb.style(Object.assign({}, base, { bold: true, size: 18, fill: C.yellow }));
-    const sMidLabel = wb.style(Object.assign({}, base, { bold: true, size: 18, fill: C.yellow }));
-    const sOffLabel = wb.style(Object.assign({}, base, { bold: true, size: 18, fill: C.red, color: 'FFFFFF' }));
-    const sOff = wb.style(Object.assign({}, base, { bold: true, size: 18, fill: C.red, color: C.offText }));
-    const sLegK = wb.style(Object.assign({}, base, { bold: true, size: 18, fill: C.white }));
-    const sLegP = wb.style(Object.assign({}, base, { bold: true, size: 18, fill: C.blue }));
-    const sJamHead = wb.style(Object.assign({}, base, { bold: true, size: 18, fill: C.yellow }));
-    const sJam = wb.style(Object.assign({}, base, { bold: false, size: 18, fill: C.green }));
+    const sHead = wb.style(Object.assign({}, base, { bold: true, size: FS, fill: C.yellow, wrap: true }));
+    const sLabel = wb.style(Object.assign({}, base, { bold: true, size: FS, fill: C.green }));
+    const sKasir = wb.style(Object.assign({}, base, { bold: true, size: FS, fill: C.white }));
+    const sPiket = wb.style(Object.assign({}, base, { bold: true, size: FS, fill: C.blue }));
+    const sGreen = wb.style(Object.assign({}, base, { bold: true, size: FS, fill: C.green }));
+    const sMid = wb.style(Object.assign({}, base, { bold: true, size: FS, fill: C.yellow }));
+    const sMidLabel = wb.style(Object.assign({}, base, { bold: true, size: FS, fill: C.yellow }));
+    const sOffLabel = wb.style(Object.assign({}, base, { bold: true, size: FS, fill: C.red, color: 'FFFFFF' }));
+    const sOff = wb.style(Object.assign({}, base, { bold: true, size: FS, fill: C.red, color: C.offText }));
+    const sLegK = wb.style(Object.assign({}, base, { bold: true, size: FS, fill: C.white }));
+    const sLegP = wb.style(Object.assign({}, base, { bold: true, size: FS, fill: C.blue }));
+    const sJamHead = wb.style(Object.assign({}, base, { bold: true, size: FS, fill: C.yellow }));
+    const sJam = wb.style(Object.assign({}, base, { bold: false, size: FS, fill: C.green }));
 
-    wb.colWidth(0, 22);
-    for (let c = 1; c <= 7; c++) wb.colWidth(c, 30);
+    wb.colWidth(0, W(22));
+    for (let c = 1; c <= 7; c++) wb.colWidth(c, W(30));
 
     // header
     wb.set(0, 0, 'SHIFT', sHead);
     model.days.forEach((d, i) => wb.set(0, i + 1, d.name + '\n' + d.date, sHead));
-    wb.rowHeight(0, 62);
+    wb.rowHeight(0, H(62));
 
     const block = (r0, rows, label, labelStyle) => {
       wb.set(r0, 0, label, labelStyle);
       rows.forEach((row, k) => {
         row.cells.forEach((v, i) => wb.set(r0 + k, i + 1, v, row.style));
         if (k > 0) wb.set(r0 + k, 0, null, labelStyle);
-        wb.rowHeight(r0 + k, row.h || 34);
+        wb.rowHeight(r0 + k, H(row.h || 34));
       });
       wb.merge(r0, 0, r0 + rows.length - 1, 0);
     };
@@ -260,7 +264,7 @@
     // middle
     wb.set(4, 0, 'MIDDLE', sMidLabel);
     model.middle.forEach((v, i) => wb.set(4, i + 1, v, sMid));
-    wb.rowHeight(4, 36);
+    wb.rowHeight(4, H(36));
 
     block(5, [
       { cells: model.siangK, style: sKasir },
@@ -276,17 +280,17 @@
 
     // keterangan warna
     wb.set(11, 0, 'KOLOM PUTIH JADWAL KASIR', sLegK);
-    wb.fillRange(11, 1, 11, 7, sLegK); wb.merge(11, 0, 11, 7); wb.rowHeight(11, 36);
+    wb.fillRange(11, 1, 11, 7, sLegK); wb.merge(11, 0, 11, 7); wb.rowHeight(11, H(36));
     wb.set(12, 0, 'KOLOM BIRU JADWAL PIKET', sLegP);
-    wb.fillRange(12, 1, 12, 7, sLegP); wb.merge(12, 0, 12, 7); wb.rowHeight(12, 36);
+    wb.fillRange(12, 1, 12, 7, sLegP); wb.merge(12, 0, 12, 7); wb.rowHeight(12, H(36));
 
     // jam kerja
     wb.set(14, 0, 'JAM KERJA', sJamHead);
-    wb.set(14, 1, null, sJamHead); wb.merge(14, 0, 14, 1); wb.rowHeight(14, 34);
+    wb.set(14, 1, null, sJamHead); wb.merge(14, 0, 14, 1); wb.rowHeight(14, H(34));
     JAM_KERJA.forEach((j, k) => {
       wb.set(15 + k, 0, j[0], sJam);
       wb.set(15 + k, 1, j[1], sJam);
-      wb.rowHeight(15 + k, 34);
+      wb.rowHeight(15 + k, H(34));
     });
     return wb.build('Jadwal');
   }

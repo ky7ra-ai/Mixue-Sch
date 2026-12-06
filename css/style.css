@@ -213,3 +213,9 @@ main.fx { animation: rise .24s ease both; }
 }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 label.datechg { margin: -4px 0 12px; max-width: 260px; }
+.fontbox { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; margin: 12px 0 0; }
+.fontbox .fb-l { display: grid; gap: 2px; }
+.fontbox .stepper { display: flex; align-items: center; gap: 8px; }
+.fontbox .fs-val { min-width: 44px; text-align: center; }
+.fontbox .fs-val b { font-size: 1.25rem; }
+.fontbox .fs-val span { font-size: .75rem; color: var(--muted); margin-left: 2px; }

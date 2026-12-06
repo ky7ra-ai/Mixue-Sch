@@ -74,6 +74,7 @@
       weeks: [newWeek()],
       me: null,
       tourDone: false,
+      fontSize: 18,
       role: ROLE,
       // khusus Mixue Rakyat
       code: '', admin: '', snap: null, etag: '', meName: '', checkedAt: 0, syncAt: 0, syncErr: '',
@@ -183,6 +184,7 @@
     return { sh, role, key, time: TIMES[sh] || '' };
   }
   function weekStart(i) { return S.addDays(state.startDate, i * 7); }
+  function fontSize() { const n = Math.round(Number(state.fontSize)); return n >= 8 && n <= 40 ? n : 18; }
   function sheetModel(i) {
     const e = computed()[i];
     if (!e || !e.result) return null;
@@ -374,6 +376,11 @@
     if (ROLE === 'admin') h += '<label class="field datechg">Ganti tanggal minggu ini (Senin–Minggu)<input type="date" data-field="weekdate" value="' + esc(weekStart(w)) + '"></label>';
     if (!m) return h + emptyState(entry);
     h += '<div class="card" style="padding:10px">' + sheetTable(m) + '</div>';
+    const fs = fontSize();
+    h += '<div class="card fontbox"><div class="fb-l"><b>Ukuran huruf ekspor</b><span class="muted small">Langsung dipakai di WPS, tanpa diatur lagi.</span></div>' +
+      '<div class="stepper"><button class="iconbtn" data-action="fs:-1" aria-label="Kecilkan huruf"' + (fs <= 8 ? ' disabled' : '') + '>−</button>' +
+      '<div class="fs-val"><b>' + fs + '</b><span>pt</span></div>' +
+      '<button class="iconbtn" data-action="fs:1" aria-label="Besarkan huruf"' + (fs >= 40 ? ' disabled' : '') + '>+</button></div></div>';
     h += '<div class="row"><button class="primary" data-action="xlsx:' + w + '">Ekspor ke WPS (.xlsx)</button>' +
       '<button data-action="' + (isNative ? 'share' : 'copy') + ':' + w + '">' + (isNative ? 'Bagikan teks' : 'Salin teks') + '</button></div>';
     if (isNative) h += '<p class="muted small">Setelah menekan Ekspor, pilih WPS Office di daftar aplikasi untuk membuka file.</p>';
@@ -580,7 +587,7 @@
   function exportXlsx(i) {
     const m = sheetModel(i);
     if (!m) { flash('Jadwal minggu ini belum lengkap.'); return; }
-    saveFile('Jadwal-Mixue-' + weekStart(i) + '.xlsx', X.buildWeekWorkbook(m), XLSX_MIME);
+    saveFile('Jadwal-Mixue-' + weekStart(i) + '.xlsx', X.buildWeekWorkbook(m, { fontSize: fontSize() }), XLSX_MIME);
   }
 
   /* ---------- panduan singkat (guide tour) ---------- */
@@ -1024,6 +1031,7 @@
       case 'share': shareText('Jadwal Mixue Sch', weekText(i)); break;
       case 'sharemy': if (isNative) shareText('Jadwal ' + names()[state.me], myText(i)); else copyText(myText(i)); break;
       case 'xlsx': exportXlsx(i); break;
+      case 'fs': state.fontSize = Math.max(8, Math.min(40, fontSize() + i)); save(); render(); break;
       case 'reset':
         if (window.confirm('Hapus semua data jadwal dan kembali ke awal?')) { state = defaultState(); ui.sel = 0; ui.selDay = null; ui.tab = 'me'; ui.step = 'welcome'; ui.nameDraft = ''; ui.nameError = ''; ui.myName = ''; save(); render(); window.scrollTo(0, 0); }
         break;
