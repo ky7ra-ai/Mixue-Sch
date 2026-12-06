@@ -37,7 +37,7 @@ test('semua kombinasi libur + Senin depan valid (Minggu kasir pagi = libur Senin
       if (!r.ok) { bad.push(off.join(',') + ' next=' + nm + ' => ' + r.error); continue; }
       const v = S.auditWeek(PEOPLE, r, nm);
       if (v.length) bad.push(off.join(',') + ' next=' + nm + ' => ' + v.join('; '));
-      if (r.middle === 'Ahmad') bad.push('middle tidak dirotasi: ' + off.join(','));
+      if (r.middle === 'Ahmad' && !r.notes.some((x) => /Rotasi Middle/.test(x))) bad.push('middle tidak dirotasi tanpa catatan: ' + off.join(','));
     }
   }
   assert.strictEqual(checked, 600);
@@ -93,18 +93,25 @@ test('rantai 30 minggu dengan saran libur otomatis memenuhi semua aturan', () =>
   let prevOff = null, history = [], prevSunday = null;
   const state = { people: PEOPLE, settings: S.DEFAULT_SETTINGS, baseline: { prevOff: null, prevMiddle: null }, weeks };
   for (let i = 0; i < 30; i++) {
+    // sama seperti aplikasi (suggestFor): riwayat & minggu kemarin dihitung dari keadaan terkini
+    const cur = S.computeAll(state);
+    history = cur.filter((a) => a.result).map((a) => a.result.middle);
+    prevSunday = i > 0 ? cur[i - 1].result.sunday : null;
+    let prevWeek = null;
+    if (i > 0) {
+      const l2 = i > 1 ? cur[i - 2] : null;
+      prevWeek = { off: weeks[i - 1].off, prevSunday: l2 ? l2.result.sunday : null,
+        middleHistory: cur.slice(0, i - 1).map((a) => a.result.middle), middleFixed: null, requests: [] };
+    }
     const sg = S.suggestOff({
       people: PEOPLE, partial: [null, null, null, null, null], prevOff, prevMiddle: null,
-      middleHistory: history, prevSunday, settings: S.DEFAULT_SETTINGS, requests: [],
+      middleHistory: history, prevSunday, settings: S.DEFAULT_SETTINGS, requests: [], prevWeek,
     });
     assert.ok(sg.off, 'minggu ' + i + ': ' + sg.error);
     assert.deepStrictEqual(sg.relaxed, [], 'minggu ' + i + ' aturan dilonggarkan');
     weeks.push({ off: sg.off, middle: 'auto', requests: [] });
     const all = S.computeAll(state);
-    const last = all[i];
-    assert.deepStrictEqual(last.errors, [], 'minggu ' + i);
-    history = all.filter((a) => a.result).map((a) => a.result.middle);
-    prevSunday = last.result.sunday;
+    assert.deepStrictEqual(all[i].errors, [], 'minggu ' + i);
     prevOff = sg.off;
   }
   const all = S.computeAll(state);
@@ -129,12 +136,12 @@ test('rantai 30 minggu dengan saran libur otomatis memenuhi semua aturan', () =>
 test('request masuk shift dipenuhi bila sesuai aturan', () => {
   const off = ['Ahmad', 'Ferri', 'Budi', 'Tamam', 'Ainun'];
   const base = S.solveWeek({ people: PEOPLE, off, nextMondayOff: null, middleHistory: [], requests: [] });
-  // minta Tamam Siang di Selasa (bebas karena Tamam libur Kamis; Selasa tidak dipaksa Pagi)
-  const requests = [{ person: 'Tamam', day: 1, shift: 'Siang' }];
+  // minta Tamam Siang di Senin (bebas karena Tamam libur Kamis; Senin tidak dipaksa Pagi)
+  const requests = [{ person: 'Tamam', day: 0, shift: 'Siang' }];
   const r = S.solveWeek({ people: PEOPLE, off, nextMondayOff: null, middleHistory: [], requests });
   assert.ok(r.ok);
   assert.strictEqual(r.rejected.length, 0);
-  assert.ok(S.isSiang(r.assign.Tamam[1]));
+  assert.ok(S.isSiang(r.assign.Tamam[0]));
   assert.deepStrictEqual(S.auditWeek(PEOPLE, r, null), []);
   assert.ok(base.ok);
 });
@@ -244,4 +251,27 @@ test('ekspor xlsx: zip valid, CRC cocok, nama & warna sesuai', () => {
     .forEach((t) => assert.ok(sst.includes('>' + t + '<'), 'teks hilang: ' + t));
   const styles = files['xl/styles.xml'].data.toString('utf8');
   ['FFFFE600', 'FF92D050', 'FF00B0F0', 'FFFF0000'].forEach((c) => assert.ok(styles.includes(c), 'warna hilang: ' + c));
+});
+
+test('2 hari sebelum libur wajib Pagi, 2 hari sesudah wajib Siang (Jumat: Rab-Kam Pagi, Sabtu Siang, Minggu Pagi)', () => {
+  const day = (c) => (S.isPagi(c) ? 'P' : S.isSiang(c) ? 'S' : c);
+  let checked = 0;
+  for (const off of ALL_OFF) {
+    const r = S.solveWeek({ people: PEOPLE, off, nextMondayOff: null, middleHistory: [], requests: [] });
+    assert.ok(r.ok, off.join() + ' ' + r.error);
+    off.forEach((n, d) => {
+      const a = r.assign[n].map(day);
+      if (r.middle === n) return; // Middle: Sabtu-Minggu = M
+      if (d >= 1) assert.strictEqual(a[d - 1], 'P', n + ' 1 hari sebelum libur');
+      if (d >= 2) assert.strictEqual(a[d - 2], 'P', n + ' 2 hari sebelum libur');
+      if (d <= 4) assert.strictEqual(a[d + 1], 'S', n + ' 1 hari sesudah libur');
+      if (d <= 3) assert.strictEqual(a[d + 2], 'S', n + ' 2 hari sesudah libur');
+      if (d === 4) assert.strictEqual(a[6], 'P', n + ' libur Jumat: Minggu Pagi');
+      checked++;
+    });
+  }
+  assert.ok(checked > 400);
+  // contoh dari permintaan: libur Jumat -> Rabu Pagi, Kamis Pagi, Sabtu Siang, Minggu Pagi
+  const r = S.solveWeek({ people: PEOPLE, off: ['Ahmad', 'Ferri', 'Budi', 'Tamam', 'Ainun'], nextMondayOff: null, middleHistory: [], requests: [] });
+  assert.deepStrictEqual(r.assign.Ainun.map(day), ['S', 'S', 'P', 'P', 'L', 'S', 'P'].map((x, i) => (r.middle === 'Ainun' && i > 4 ? 'M' : x)));
 });

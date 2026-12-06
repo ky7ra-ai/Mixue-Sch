@@ -27,6 +27,7 @@ Data tersimpan di browser/aplikasi (localStorage). Nama bisa diubah di Atur → 
 - Konsekuensinya, orang yang libur Jumat tidak boleh libur Senin berikutnya
   (Sabtu wajib kasir siang, tapi Minggu harus kasir pagi).
 - Sehari sebelum libur wajib Pagi (Kasir); sehari setelah libur wajib Siang (Kasir).
+- Dua hari sebelum libur wajib Pagi, dua hari sesudah libur wajib Siang. Libur Jumat: Rabu–Kamis Pagi, Sabtu Siang, Minggu Pagi. (Libur Senin: hanya Minggu Pagi sebelum libur, karena Sabtu–Minggu bergantian.)
 - Yang kasir pagi hari Minggu = yang libur Senin minggu depan.
 - Yang dapat Middle: 2x Pagi, 2x Siang. Yang lain: 3x Pagi, 3x Siang.
 - Jarak libur antar minggu tidak terlalu jauh / dekat (bawaan 4–9 hari):

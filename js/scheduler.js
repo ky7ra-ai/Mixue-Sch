@@ -10,6 +10,7 @@
  *  - Middle Sabtu & Minggu orang yang sama, dirotasi tiap minggu.
  *  - Sabtu-Minggu: pasangan tetap sama, shift bergantian (Pagi<->Siang) dan tugas bergantian (Kasir<->Piket).
  *  - Sehari sebelum libur wajib Pagi (Kasir); sehari setelah libur wajib Siang (Kasir).
+ *  - Dua hari sebelum libur wajib Pagi, dua hari sesudah libur wajib Siang (libur Jumat: Rabu-Kamis Pagi, Sabtu Siang, Minggu Pagi).
  *    Rolling antar minggu: Minggu kasir pagi = yang libur Senin depan.
  *    Libur Jumat -> Sabtu kasir siang, jadi Middle bukan orang yang libur Jumat.
  *  - Jatah per minggu: yang dapat Middle = 2x Pagi + 2x Siang (+ 2x Middle),
@@ -102,11 +103,21 @@
     forcedPK[6] = nextMon;
     for (let d = 1; d <= 4; d++) forcedSK[d] = offIdx[d - 1];
     forcedSK[5] = offIdx[4];
+    // 2 hari sebelum libur wajib Pagi, 2 hari sesudah libur wajib Siang.
+    // Libur Jumat: hanya Sabtu yang Siang (Minggu otomatis Pagi lewat aturan Sabtu-Minggu).
+    const mustPagi = [[], [], [], [], [], [], []];
+    const mustSiang = [[], [], [], [], [], [], []];
+    offIdx.forEach((p, o) => {
+      for (let k = 1; k <= 2; k++) {
+        if (o - k >= 0) mustPagi[o - k].push(p);
+        if (o + k <= (o === 4 ? 5 : 6)) mustSiang[o + k].push(p);
+      }
+    });
     let prevSunday = null;
     if (params.prev && params.prev.sunday) {
       prevSunday = people.map((n) => params.prev.sunday[n] || null);
     }
-    return { people, offIdx, offDay, nextMon, forcedPK, forcedSK, prevSunday };
+    return { people, offIdx, offDay, nextMon, forcedPK, forcedSK, mustPagi, mustSiang, prevSunday };
   }
 
   function reqOk(codes, r) {
@@ -142,6 +153,8 @@
         for (let i = 0; i < 4; i++) codes[W[i]] = SLOTS4[perm[i]];
         if (ctx.forcedPK[d] >= 0 && codes[ctx.forcedPK[d]] !== 'PK') continue;
         if (ctx.forcedSK[d] >= 0 && codes[ctx.forcedSK[d]] !== 'SK') continue;
+        if (ctx.mustPagi[d].some((p) => codes[p] !== 'M' && !isPagi(codes[p]))) continue;
+        if (ctx.mustSiang[d].some((p) => codes[p] !== 'M' && !isSiang(codes[p]))) continue;
         if (reqs.some((r) => r.d === d && !reqOk(codes, r))) continue;
         list.push(optionOf(codes));
       }
@@ -292,6 +305,8 @@
     if (req.shift === 'Middle' && req.d < 5) return 'Middle hanya ada di Sabtu & Minggu';
     if (req.shift === 'Siang' && ctx.forcedPK[req.d] === req.p) return 'sehari sebelum libur wajib masuk Pagi';
     if (req.shift === 'Pagi' && ctx.forcedSK[req.d] === req.p) return 'sehari setelah libur wajib masuk Siang';
+    if (req.shift === 'Siang' && ctx.mustPagi[req.d].indexOf(req.p) >= 0) return 'dua hari sebelum libur wajib masuk Pagi';
+    if (req.shift === 'Pagi' && ctx.mustSiang[req.d].indexOf(req.p) >= 0) return 'dua hari sesudah libur wajib masuk Siang';
     if (req.d >= 5) return 'bertabrakan dengan aturan Sabtu–Minggu (pasangan tetap, shift & tugas bergantian) atau aturan lain';
     return 'bertabrakan dengan aturan lain (jatah 3x Pagi/3x Siang, kasir sebelum/sesudah libur, atau request lain)';
   }
@@ -404,6 +419,11 @@
       if (d >= 1 && A[n][d - 1] !== 'PK') v.push(n + ' sebelum libur bukan Kasir Pagi');
       if (d <= 3 && A[n][d + 1] !== 'SK') v.push(n + ' setelah libur bukan Kasir Siang');
       if (d === 4 && A[n][5] !== 'SK') v.push(n + ' setelah libur Jumat bukan Kasir Siang (Sabtu)');
+      for (let k = 1; k <= 2; k++) {
+        if (d - k >= 0 && !isPagi(A[n][d - k])) v.push(n + ' ' + k + ' hari sebelum libur bukan Pagi');
+        const a = d + k;
+        if (a <= (d === 4 ? 5 : 6) && A[n][a] !== 'M' && !isSiang(A[n][a])) v.push(n + ' ' + k + ' hari sesudah libur bukan Siang');
+      }
     });
     people.forEach((n) => {
       if (n === res.middle) return;
@@ -451,7 +471,10 @@
       { f: (c) => !c.mondayClash, note: 'Jarak libur dari minggu lalu tidak bisa sepenuhnya sesuai aturan.' },
       { f: () => true, note: 'Aturan jarak libur dan Middle minggu lalu tidak bisa dipenuhi semuanya.' },
     ];
-    for (const tier of tiers) {
+    const rotated = (r) => r.ok && !(r.notes || []).some((x) => /Rotasi Middle/.test(x));
+    const attempts = [];
+    [true, false].forEach((needRot) => tiers.forEach((tier) => attempts.push({ tier, needRot })));
+    for (const { tier, needRot } of attempts) {
       const list = cands.filter(tier.f).sort(rank);
       const solveParams = (off) => ({
         people, off, prev: params.prevSunday ? { sunday: params.prevSunday } : null,
@@ -460,8 +483,23 @@
       });
       const feasible = [];
       for (const c of list) {
-        const r = solveWeek(solveParams(c.off));
-        if (r.ok) feasible.push(c);
+        // Libur Senin minggu ini = Kasir Pagi Minggu kemarin: minggu kemarin dihitung ulang dengan Senin ini,
+        // dan Middle-nya (bisa berubah) menjadi riwayat untuk minggu ini.
+        let hist = history, prevOk = true;
+        if (params.prevWeek) {
+          const pw = params.prevWeek;
+          const rp = solveWeek({
+            people, off: pw.off, prev: pw.prevSunday ? { sunday: pw.prevSunday } : null,
+            nextMondayOff: c.off[0], middleHistory: pw.middleHistory || [],
+            middleFixed: pw.middleFixed || null, requests: pw.requests || [],
+          });
+          prevOk = needRot ? rotated(rp) : rp.ok;
+          if (rp.ok) hist = (pw.middleHistory || []).concat([rp.middle]);
+        }
+        if (!prevOk) continue;
+        const r = solveWeek(Object.assign(solveParams(c.off), { middleHistory: hist }));
+        const good = needRot ? rotated(r) : r.ok;
+        if (good) feasible.push(c);
         if (feasible.length >= 8) break;
       }
       if (!feasible.length) continue;

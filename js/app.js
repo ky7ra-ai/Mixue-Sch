@@ -144,6 +144,16 @@
     before.forEach((b) => { if (b.result) history.push(b.result.middle); });
     const last = before[w - 1];
     const next = eng.weeks[w + 1];
+    let prevWeek = null;
+    if (w > 0 && eng.weeks[w - 1].off.every((x) => x)) {
+      const b2 = S.computeAll(Object.assign({}, eng, { weeks: eng.weeks.slice(0, w - 1) }));
+      const h2 = [];
+      if (eng.baseline.prevMiddle) h2.push(eng.baseline.prevMiddle);
+      b2.forEach((b) => { if (b.result) h2.push(b.result.middle); });
+      const l2 = b2[w - 2];
+      const pw = eng.weeks[w - 1];
+      prevWeek = { off: pw.off, prevSunday: l2 && l2.result ? l2.result.sunday : null, middleHistory: h2, middleFixed: pw.middle && pw.middle !== 'auto' ? pw.middle : null, requests: pw.requests || [] };
+    }
     return S.suggestOff({
       people: eng.people,
       partial: eng.weeks[w].off,
@@ -154,6 +164,7 @@
       settings: state.settings,
       requests: eng.weeks[w].requests,
       nextMondayOff: next && next.off[0] ? next.off[0] : null,
+      prevWeek,
     });
   }
   function applySuggestion(w) {
@@ -432,6 +443,7 @@
       '<li>Middle Sabtu & Minggu orang yang sama, dirotasi tiap minggu.</li>' +
       '<li>Sabtu–Minggu: pasangan tetap sama, shift bergantian (Sabtu Pagi → Minggu Siang, dan sebaliknya), tugas juga bergantian (Kasir ↔ Piket).</li>' +
       '<li>Sehari sebelum libur wajib Pagi (Kasir); sehari setelah libur wajib Siang (Kasir).</li>' +
+      '<li>Dua hari sebelum libur wajib Pagi, dua hari sesudah libur wajib Siang. Libur Jumat: Rabu–Kamis Pagi, Sabtu Siang, Minggu Pagi.</li>' +
       '<li>Yang kasir pagi hari Minggu = yang libur Senin berikutnya.</li>' +
       '<li>Yang dapat Middle 2x Pagi + 2x Siang; lainnya 3x Pagi + 3x Siang.</li>' +
       '<li>Jarak libur antar minggu tidak terlalu jauh / dekat.</li></ul></details>';
