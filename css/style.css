@@ -212,3 +212,4 @@ main.fx { animation: rise .24s ease both; }
   transition: opacity .2s, transform .2s; pointer-events: none; max-width: 90vw; z-index: 30; text-align: center;
 }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+label.datechg { margin: -4px 0 12px; max-width: 260px; }

@@ -360,6 +360,7 @@
     const w = ui.sel, entry = computed()[w], m = sheetModel(w);
     let h = '<div class="head"><div><h1>Jadwal Lengkap</h1><div class="date">Semua 5 orang · ' + esc(range(weekStart(w))) + '</div></div></div>';
     h += weekNav();
+    if (ROLE === 'admin') h += '<label class="field datechg">Ganti tanggal minggu ini (Senin–Minggu)<input type="date" data-field="weekdate" value="' + esc(weekStart(w)) + '"></label>';
     if (!m) return h + emptyState(entry);
     h += '<div class="card" style="padding:10px">' + sheetTable(m) + '</div>';
     h += '<div class="row"><button class="primary" data-action="xlsx:' + w + '">Ekspor ke WPS (.xlsx)</button>' +
@@ -942,6 +943,7 @@
       case 'name': state.people[+a] = v.trim(); break;
       case 'me': state.me = idx; state.meName = idx == null ? '' : names()[idx]; break;
       case 'start': if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { state.startDate = S.snapToMonday(v); ui.sel = currentWeekIndex(); } break;
+      case 'weekdate': if (ROLE === 'admin' && /^\d{4}-\d{2}-\d{2}$/.test(v)) { state.startDate = S.addDays(S.snapToMonday(v), -ui.sel * 7); } break;
       case 'gap': {
         const x = Math.max(1, Math.min(14, Math.round(Number(v)) || 1));
         state.settings[a] = x;
